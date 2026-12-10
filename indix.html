@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>قلب من الخطوط</title>
+<meta name="claude:search" content="رسم متحرك لقلب أحمر من خطوط مضيئة. تبدأ الشاشة سوداء ثم تخرج نحو ثلاثين خطاً طويلاً من نقطة في الوسط وتمتد إلى الخارج، وبجانبها تُضاف خطوط صغيرة بسرعة واحداً بعد الآخر حتى يكتمل شكل القلب وينبض. يشبه فن الخيوط string art. فوق القلب عبارة My heart is yours تُكتب بالليزر حرفاً حرفاً بخط إنجليزي، ثم يُرسم وجه مبتسم بسيط بالليزر أيضاً. اضغط على الشاشة لإعادة الرسم.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0;overflow:hidden;background:#000}
+canvas{display:block;width:100%;height:100%;transform-origin:50% 52%}
+#msg{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 3vh);text-align:center;pointer-events:none;direction:ltr}
+#lz{display:block;margin:0 auto}
+#by{position:fixed;right:calc(env(safe-area-inset-right,0px) + 16px);bottom:calc(env(safe-area-inset-bottom,0px) + 12px);font:600 clamp(13px,3.6vw,17px)/1 system-ui,sans-serif;color:#ff8d98;opacity:.8;text-shadow:0 0 10px rgba(255,40,60,.5);pointer-events:none}
+canvas.beat{animation:beat 1.6s ease-in-out infinite}
+@keyframes beat{0%,60%,100%{transform:scale(1)}12%{transform:scale(1.035)}24%{transform:scale(1)}36%{transform:scale(1.05)}}
+@media (prefers-reduced-motion:reduce){canvas.beat{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="msg"><canvas id="lz" role="img" aria-label="My heart is yours"></canvas></div>
+<div id="by" dir="ltr">by Yamada KJ</div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const bg=document.createElement('canvas'),bctx=bg.getContext('2d');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const M=480,STEP=16;            // 30 main lines + 450 fill lines
+const rnd=i=>{const v=Math.sin(i*12.9898)*43758.5453;return v-Math.floor(v)};
+const base=[],fills=[];
+for(let i=0;i<M;i+=STEP)base.push(i);
+for(let r=1;r<STEP;r++){
+  const round=[];for(let i=r;i<M;i+=STEP)round.push(i);
+  round.sort((a,b)=>rnd(a+.5)-rnd(b+.5));
+  fills.push(...round);
+}
+const queue=[];
+base.forEach((i,k)=>queue.push({i,b:true,s:200+k*70,d:900}));
+fills.forEach((i,k)=>queue.push({i,b:false,s:1100+k*20,d:300}));
+queue.sort((a,b)=>a.s-b.s);
+
+const A=(cx,cy,rx,ry,a0,a1)=>{const n=Math.max(6,Math.ceil(Math.abs(a1-a0)/10)),p=[];for(let k=0;k<=n;k++){const a=(a0+(a1-a0)*k/n)*Math.PI/180;p.push([cx+rx*Math.cos(a),cy+ry*Math.sin(a)])}return p};
+const GL={
+ M:{adv:1,s:[[[0,0],[0,1],[.4,.3],[.8,1],[.8,0]]]},
+ y:{adv:.74,s:[[[0,.6],[.348,.04]],[[.56,.6],[.2,-.35]]]},
+ h:{adv:.66,s:[[[0,1],[0,0]],[...A(.22,.35,.22,.25,180,0),[.44,0]]]},
+ e:{adv:.72,s:[[[0,.3],[.5,.3],...A(.25,.3,.25,.3,0,320)]]},
+ a:{adv:.66,s:[A(.22,.3,.22,.3,30,390),[[.44,.6],[.44,0]]]},
+ r:{adv:.52,s:[[[0,.6],[0,0]],A(.22,.3,.22,.3,180,70)]},
+ t:{adv:.52,s:[[[.12,.95],[.12,.14],...A(.28,.14,.16,.14,180,270),[.34,0]],[[0,.6],[.36,.6]]]},
+ i:{adv:.28,s:[[[0,.6],[0,0]],[[0,.88],[0,.9]]]},
+ s:{adv:.62,s:[[...A(.2,.45,.2,.15,30,270),...A(.2,.15,.22,.15,90,-150)]]},
+ o:{adv:.72,s:[A(.25,.3,.25,.3,90,450)]},
+ u:{adv:.66,s:[[[0,.6],[0,.3],...A(.22,.3,.22,.3,180,360)],[[.44,.6],[.44,0]]]}
+};
+function emWidth(str){let w=0;for(const ch of str)w+=ch===' '?.4:GL[ch].adv;return w-.12}
+// returns strokes in px (y down) for "My heart / is yours + smiley"
+function layoutStrokes(W,f){
+  const w1=emWidth('My heart'),w2=emWidth('is yours')+.3+.84;
+  const base1=f*1.1,base2=base1+f*1.75,raw=[];
+  const put=(poly,x0,base)=>raw.push(poly.map(([x,y])=>[x0+x*f,base-y*f]));
+  const line=(str,x0,base)=>{let x=0;for(const ch of str){if(ch===' '){x+=.4;continue}for(const s of GL[ch].s)put(s,x0,base,x);x+=GL[ch].adv}};
+  // shift per glyph
+  const lineX=(str,x0,base)=>{let x=0;for(const ch of str){if(ch===' '){x+=.4;continue}for(const s of GL[ch].s)put(s.map(([a,b])=>[a+x,b]),x0,base);x+=GL[ch].adv}return x-.12};
+  lineX('My heart',(W-w1*f)/2,base1);
+  const x02=(W-w2*f)/2,e2=lineX('is yours',x02,base2);
+  const fx=e2+.3+.42;
+  put(A(fx,.32,.42,.42,90,450),x02,base2);
+  put(A(fx-.15,.45,.045,.045,0,360),x02,base2);
+  put(A(fx+.15,.45,.045,.045,0,360),x02,base2);
+  put(A(fx,.38,.25,.2,205,335),x02,base2);
+  return {raw,hh:Math.ceil(base2+f*.55)};
+}
+
+const msgEl=document.getElementById('msg'),lz=document.getElementById('lz'),lctx=lz.getContext('2d');
+let strokes=[],LW=3,LF=40;
+function buildLaser(){
+  const d=Math.min(devicePixelRatio||1,2);
+  LF=Math.min(W*.92/5.9,H*.085,64);
+  const {raw,hh}=layoutStrokes(W,LF);
+  lz.style.width=W+'px';lz.style.height=hh+'px';lz.width=W*d;lz.height=hh*d;
+  lctx.setTransform(d,0,0,d,0,0);
+  LW=Math.max(2.2,LF*.055);
+  strokes=raw.map(pts=>{
+    const cum=[0];
+    for(let k=1;k<pts.length;k++)cum.push(cum[k-1]+Math.hypot(pts[k][0]-pts[k-1][0],pts[k][1]-pts[k-1][1]));
+    return {pts,cum,len:cum[cum.length-1]};
+  });
+  const total=strokes.reduce((a,b)=>a+b.len,0),speed=total/4200;
+  let t=0;
+  for(const st of strokes){st.dur=Math.max(70,st.len/speed);st.start=t;t+=st.dur+45}
+}
+function paintLaser(t){
+  lctx.clearRect(0,0,lz.width,lz.height);
+  const paths=[];let head=null;
+  for(const st of strokes){
+    if(t<st.start)break;
+    const fr=Math.min(1,(t-st.start)/st.dur),target=fr*st.len,out=[st.pts[0]];
+    for(let k=1;k<st.pts.length;k++){
+      if(st.cum[k]<=target){out.push(st.pts[k])}
+      else{
+        const q=(target-st.cum[k-1])/((st.cum[k]-st.cum[k-1])||1),a=st.pts[k-1],b=st.pts[k];
+        out.push([a[0]+(b[0]-a[0])*q,a[1]+(b[1]-a[1])*q]);break;
+      }
+    }
+    paths.push(out);
+    if(fr<1)head=out[out.length-1];
+  }
+  lctx.lineCap='round';lctx.lineJoin='round';
+  const passes=[['rgba(255,40,60,.14)',4.2],['rgba(255,50,70,.35)',2.2],['#ff4d5c',1.15],['#ffe6e6',.45]];
+  for(const[col,k]of passes){
+    lctx.strokeStyle=col;lctx.lineWidth=LW*k;lctx.beginPath();
+    for(const p of paths){lctx.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++)lctx.lineTo(p[i][0],p[i][1]);if(p.length===1)lctx.lineTo(p[0][0]+.01,p[0][1])}
+    lctx.stroke();
+  }
+  if(head){
+    const g=lctx.createRadialGradient(head[0],head[1],0,head[0],head[1],LW*6);
+    g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.25,'rgba(255,120,130,.8)');g.addColorStop(1,'rgba(255,30,50,0)');
+    lctx.fillStyle=g;lctx.beginPath();lctx.arc(head[0],head[1],LW*6,0,7);lctx.fill();
+  }
+}
+let W,H,S,ox,oy,G=[],ptr=0,active=[],finished=[],t0=null,done=false,raf=0;
+function curve(t){
+  return [16*Math.pow(Math.sin(t),3),-(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))];
+}
+// angles from the centre point (0,2) to a dense sampling of the outline, so lines are evenly spread by angle
+const DN=4000,TH=[];
+(function(){
+  let prev=null,off=0;
+  for(let k=0;k<=DN;k++){
+    const[x,y]=curve(k/DN*Math.PI*2);
+    let a=Math.atan2(y-2,x);
+    if(prev!==null&&a+off<prev-1)off+=Math.PI*2;
+    a+=off;prev=a;TH.push(a);
+  }
+})();
+function tForAngle(th){
+  let k=0;
+  while(k<DN&&TH[k+1]<th)k++;
+  const f=(th-TH[k])/((TH[k+1]-TH[k])||1);
+  return (k+f)/DN*Math.PI*2;
+}
+function geom(){
+  G=[];
+  for(let i=0;i<M;i++){
+    const b=i%STEP===0;
+    const t=tForAngle(-Math.PI/2+i/M*Math.PI*2);
+    const[x,y]=curve(t);
+    const ex=ox+x*S,ey=oy+y*S,cx=ox,cy=oy+2*S;
+    const g=b?0:0.03+0.12*rnd(i);
+    const sx=cx+(ex-cx)*g,sy=cy+(ey-cy)*g;
+    const dx=ex-sx,dy=ey-sy,l=Math.hypot(dx,dy)||1;
+    const off=b?S*.09:0;
+    G[i]={b,sx,sy,ex,ey,nx:-dy/l*off,ny:dx/l*off,hue:352+14*Math.sin(t*1.5)};
+  }
+}
+function drawLine(c,i,p){
+  const L=G[i],tx=L.sx+(L.ex-L.sx)*p,ty=L.sy+(L.ey-L.sy)*p;
+  c.lineCap='round';
+  c.strokeStyle=L.b?'rgba(255,30,50,.10)':'rgba(255,30,50,.035)';c.lineWidth=S*.28;
+  c.beginPath();c.moveTo(L.sx,L.sy);c.lineTo(tx,ty);c.stroke();
+  c.strokeStyle='hsl('+L.hue+',95%,'+(L.b?56:50)+'%)';
+  c.lineWidth=L.b?Math.max(1.2,S*.07):Math.max(1,S*.075);
+  c.beginPath();
+  c.moveTo(L.sx+L.nx,L.sy+L.ny);c.lineTo(tx+L.nx,ty+L.ny);
+  c.moveTo(L.sx-L.nx,L.sy-L.ny);c.lineTo(tx-L.nx,ty-L.ny);
+  c.stroke();
+}
+function core(){
+  const cy=oy+2*S,g=ctx.createRadialGradient(ox,cy,0,ox,cy,S*1.6);
+  g.addColorStop(0,'rgba(255,170,160,.9)');g.addColorStop(1,'rgba(255,40,60,0)');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(ox,cy,S*1.6,0,7);ctx.fill();
+}
+function paint(now){
+  ctx.clearRect(0,0,W,H);
+  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(bg,0,0);ctx.restore();
+  for(const a of active){
+    const p=Math.min(1,(now-a.s)/a.d);
+    drawLine(ctx,a.i,1-Math.pow(1-p,2));
+  }
+  if(ptr>0)core();
+}
+function resize(){
+  const d=Math.min(devicePixelRatio||1,2);
+  W=cv.clientWidth;H=cv.clientHeight;
+  for(const c of [cv,bg]){c.width=W*d;c.height=H*d}
+  ctx.setTransform(d,0,0,d,0,0);bctx.setTransform(d,0,0,d,0,0);
+  buildLaser();
+  if(done||reduce)paintLaser(1e9);
+  const TH=Math.min(msgEl.getBoundingClientRect().bottom-cv.getBoundingClientRect().top+8,H*.4);
+  S=Math.min(W/36,(H-TH)/31);ox=W/2;oy=TH+(H-TH)/2-2.5*S;
+  geom();
+  for(const i of finished)drawLine(bctx,i,1);
+  if(done||reduce)paint(1e9);
+}
+function tick(ts){
+  if(t0===null)t0=ts;
+  const now=ts-t0;
+  while(ptr<queue.length&&queue[ptr].s<=now)active.push(queue[ptr++]);
+  paintLaser(now-300);
+  paint(now);
+  active=active.filter(a=>{
+    if(now-a.s>=a.d){drawLine(bctx,a.i,1);finished.push(a.i);return false}
+    return true;
+  });
+  if(ptr>=queue.length&&active.length===0){finish();return}
+  raf=requestAnimationFrame(tick);
+}
+function finish(){done=true;paint(1e9);cv.classList.add('beat');paintLaser(1e9)}
+function start(){
+  cancelAnimationFrame(raf);
+  cv.classList.remove('beat');
+  paintLaser(-1);
+  bctx.save();bctx.setTransform(1,0,0,1,0,0);bctx.clearRect(0,0,bg.width,bg.height);bctx.restore();
+  ptr=0;active=[];finished=[];t0=null;done=false;
+  ctx.clearRect(0,0,W,H);
+  if(reduce){queue.forEach(q=>{drawLine(bctx,q.i,1);finished.push(q.i)});ptr=queue.length;finish();return}
+  raf=requestAnimationFrame(tick);
+}
+cv.addEventListener('click',start);
+addEventListener('resize',resize);
+resize();start();
+</script>
+</body>
+</html>
